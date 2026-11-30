@@ -128,7 +128,7 @@
       @wheel.passive="onUserScroll"
       @touchstart.passive="onUserScroll"
     >
-      <div ref="hostWrapEl" class="muya-host">
+      <div ref="hostWrapEl" class="muya-host" :class="{ 'doc-visually-empty': isDocVisuallyEmpty }">
         <!-- Persistent Left-Gutter Change Bars (VS Code Git-diff style, click to review diff) -->
         <div
           v-for="bar in changedBarRects"
@@ -338,6 +338,11 @@
               <span>{{ group.thread.messages.length }}</span>
             </button>
           </template>
+        </div>
+
+        <!-- Whitespace-aware placeholder when document is empty or contains only spaces/newlines -->
+        <div v-if="isDocVisuallyEmpty" class="editor-empty-placeholder" aria-hidden="true">
+          开始写作，或直接点击此处输入正文…
         </div>
 
         <!-- Real @muyajs/core Mount Point -->
@@ -659,6 +664,10 @@ function getDocCacheKey(rootPath?: string | null, docRelPath?: string | null): s
 
 const isMarkdownFile = computed(
   () => !store.activeDocRelPath || /\.(md|markdown)$/i.test(store.activeDocRelPath)
+)
+
+const isDocVisuallyEmpty = computed(
+  () => Boolean(store.activeDocRelPath) && isMarkdownFile.value && store.markdown.trim().length === 0
 )
 
 const selToolbar = reactive({
@@ -1929,12 +1938,57 @@ function abortAnimation(persistHumanContent = false) {
   }
 }
 
+function focusEditorAtEnd() {
+  const root = muyaContainerEl.value?.querySelector('.mu-container') as HTMLElement | null
+  if (!root) return
+  const contents = root.querySelectorAll('.mu-content[contenteditable="true"], .mu-content')
+  const target = (contents.length ? contents[contents.length - 1] : root) as HTMLElement
+  target.focus({ preventScroll: true })
+  try {
+    const range = document.createRange()
+    range.selectNodeContents(target)
+    range.collapse(false)
+    const sel = window.getSelection()
+    if (sel) {
+      sel.removeAllRanges()
+      sel.addRange(range)
+    }
+  } catch {
+    // ignore selection range errors on detached nodes
+  }
+  const scrollPage = (muyaInstance as any)?.editor?.scrollPage
+  const leaf = scrollPage?.lastContentInDescendant?.() || scrollPage?.firstContentInDescendant?.()
+  if (leaf && typeof leaf.setCursor === 'function') {
+    const len = typeof leaf.text === 'string' ? leaf.text.length : 0
+    leaf.setCursor(len, len, true)
+  }
+}
+
 function handleEditorMouseDown(e: MouseEvent) {
-  if (!animState.running || animState.activeBlockIndex < 0) return
-  const els = getTopBlockElements()
-  const activeEl = els[animState.activeBlockIndex]
-  if (activeEl && activeEl.contains(e.target as Node)) {
-    abortAnimation(true)
+  const target = e.target as HTMLElement | null
+  if (animState.running && animState.activeBlockIndex >= 0) {
+    const els = getTopBlockElements()
+    const activeEl = els[animState.activeBlockIndex]
+    if (activeEl && target && activeEl.contains(target)) {
+      abortAnimation(true)
+    }
+  }
+
+  // Clicking anywhere on the blank paper area outside `.mu-container` focuses Muya at the end
+  if (
+    e.button === 0 &&
+    target &&
+    (target === scrollEl.value ||
+      target === hostWrapEl.value ||
+      target === muyaContainerEl.value ||
+      target.classList.contains('mu-editor')) &&
+    !target.closest(
+      '.mu-container, .margin-gutter, .diff-review-card, .selection-toolbar, .right-float-comment, .thread-popover, .changed-gutter-bar, .agent-floating-cursor, .change-review-bar'
+    )
+  ) {
+    e.preventDefault()
+    activeMarginThreadId.value = null
+    focusEditorAtEnd()
   }
 }
 
@@ -3290,7 +3344,20 @@ onUnmounted(() => {
   overflow-y: auto;
   padding: 36px 76px 100px 48px;
   position: relative;
+  cursor: text;
   transition: padding-right 0.2s ease;
+}
+.editor-empty-placeholder {
+  position: absolute;
+  top: 16px;
+  left: 62px;
+  right: 62px;
+  pointer-events: none;
+  user-select: none;
+  font-size: var(--editor-font-size, 15px);
+  line-height: 1.82;
+  color: var(--ink-faint);
+  opacity: 0.78;
 }
 .muya-scroll.with-comment-rail {
   padding: 36px 316px 120px 44px;

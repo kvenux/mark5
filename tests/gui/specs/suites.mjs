@@ -603,6 +603,40 @@ export const GUI_SUITES = [
       `)
       assert(imgInfo && imgInfo.complete && imgInfo.w > 0, `Local image loaded (${JSON.stringify(imgInfo)})`)
 
+      // 1b. Whitespace-only document shows placeholder even after blur + blank-canvas click focuses editor
+      fs.writeFileSync(path.join(ctx.wsDir, 'blank-space.md'), '   \n', 'utf8')
+      await evalJs(
+        "Array.from(document.querySelectorAll('.mode-tab')).find(b => b.textContent.trim()==='文件')?.click();"
+      )
+      await sleep(250)
+      await evalJs(
+        "Array.from(document.querySelectorAll('.mode-tab')).find(b => b.textContent.trim()==='文档')?.click();"
+      )
+      await sleep(300)
+      await evalJs(
+        "Array.from(document.querySelectorAll('[title]')).find(n => (n.getAttribute('title')||'').includes('blank-space.md'))?.click();"
+      )
+      await waitFor("document.querySelector('.editor-empty-placeholder')", 4000, 'Whitespace-only doc placeholder visible')
+      await evalJs('document.activeElement?.blur?.();')
+      await sleep(300)
+      const placeholderAfterBlur = await evalJs("return Boolean(document.querySelector('.editor-empty-placeholder'));")
+      assert(placeholderAfterBlur, 'Placeholder remains visible when whitespace-only doc loses focus')
+
+      // Click blank canvas far below first paragraph -> editor receives focus and typing hides placeholder
+      const blankPt = await evalJs(`
+        const r = document.querySelector('.muya-scroll').getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height * 0.65) };
+      `)
+      await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: blankPt.x, y: blankPt.y, button: 'left', clickCount: 1 })
+      await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: blankPt.x, y: blankPt.y, button: 'left', clickCount: 1 })
+      await sleep(200)
+      await ctx.insertText('点空白处即可直接输入')
+      await sleep(350)
+      const placeholderGone = await evalJs("return !document.querySelector('.editor-empty-placeholder');")
+      assert(placeholderGone, 'Blank-canvas click focused editor and typing hid placeholder')
+      await pressKey('w', 'KeyW', 87, 2)
+      await sleep(250)
+
       // 2. Dark theme + Collab 3-pane mode
       await pressKey(',', 'Comma', 188, 2)
       await waitFor("document.querySelector('.settings-mask')", 3000, 'Settings')

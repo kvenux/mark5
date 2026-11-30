@@ -282,6 +282,12 @@ button.btn-primary:hover {
   position: relative;
 }
 
+/* Suppress Muya's native empty-hint text while preserving its \200B caret anchor */
+.muya-host.doc-visually-empty .mu-show-quick-insert-hint .mu-paragraph.mu-active > .mu-paragraph-content:first-of-type:empty::after,
+.muya-host.doc-visually-empty .mu-paragraph.mu-active > .mu-paragraph-content[placeholder]:first-of-type::after {
+  content: '\200B' !important;
+}
+
 .muya-host .mu-editor {
   padding: 8px 12px 140px;
   outline: none;
