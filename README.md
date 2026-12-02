@@ -8,7 +8,7 @@ Claude Docs 级交互体验，支持划词批注与 AI 无缝原地改稿；7 MB
 
 <br />
 
-<img src="docs/assets/preview-collab.png" alt="Mark 5 三栏对话协同与暖白排版界面" width="900" />
+<img src="docs/assets/preview-collab.png" alt="Mark 5 三栏对话协同与 ACP 协议文档排版界面" width="100%" />
 
 </div>
 
