@@ -1017,6 +1017,9 @@ fn build_prompt(req: &SendAgentTurnPayload, mcp_name: &str) -> String {
         }
     }
     if let Some(ref tc) = req.thread_context {
+        parts.push(
+            "当前为局部批注协作：以解决批注问题、尊重原文措辞与最小改动范围为优先，不要借机重写无关段落或强行套用长文结构。".to_string()
+        );
         parts.push(format!(
             "用户针对第 {} 段引用“{}”发起批注（threadId={}）：{}",
             tc.block_index, tc.quote, tc.thread_id, req.prompt
