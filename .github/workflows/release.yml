@@ -1,0 +1,98 @@
+name: Release Windows (MSVC Single-File)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing or target release tag (e.g. v0.2.2)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust (MSVC stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop/src-tauri
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Mark 5 (MSVC release)
+        run: pnpm run build
+
+      - name: Verify single-file executable (no WebView2Loader.dll dependency)
+        shell: pwsh
+        run: |
+          $exe = "packages\desktop\src-tauri\target\release\mark5.exe"
+          if (-not (Test-Path $exe)) { throw "Built binary not found: $exe" }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vcInstall = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem "$vcInstall\VC\Tools\MSVC" -Recurse -Filter "dumpbin.exe" | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
+          if ($dumpbin) {
+            $deps = & $dumpbin.FullName /dependents $exe | Out-String
+            Write-Output $deps
+            if ($deps -match "WebView2Loader\.dll") {
+              throw "ERROR: mark5.exe still dynamically depends on WebView2Loader.dll!"
+            }
+          }
+
+      - name: Prepare release artifacts
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { $env:INPUT_TAG }
+          if (-not $tag) { throw "Missing release tag" }
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          $exeName = "mark5-$tag-win-x64.exe"
+          $exeDest = Join-Path "release-artifacts" $exeName
+          Copy-Item "packages\desktop\src-tauri\target\release\mark5.exe" $exeDest -Force
+
+          $hash = (Get-FileHash $exeDest -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "release-artifacts\SHA256SUMS.txt" -Value "$hash  $exeName" -NoNewline -Encoding ascii
+          $sizeMB = [math]::Round((Get-Item $exeDest).Length / 1MB, 2)
+          Write-Output "Prepared $exeName ($sizeMB MB), SHA256=$hash"
+
+      - name: Upload to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $exePath = "release-artifacts\mark5-$tag-win-x64.exe"
+          $shaPath = "release-artifacts\SHA256SUMS.txt"
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $exePath $shaPath --clobber
+          } else {
+            gh release create $tag $exePath $shaPath --title "Mark 5 $tag" --generate-notes --latest
+          }
