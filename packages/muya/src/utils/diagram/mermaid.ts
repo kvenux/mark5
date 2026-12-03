@@ -20,6 +20,12 @@ export function renderMermaid({ target, theme, code }: IMermaidRenderOptions): P
             securityLevel: 'strict',
             // Muya accepts theme strings; Mermaid falls back for unrecognized names.
             theme: theme as MermaidConfig['theme'],
+            fontFamily: "'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+            flowchart: {
+                htmlLabels: true,
+                padding: 18,
+                useMaxWidth: true,
+            },
         });
 
         if (code === undefined) {

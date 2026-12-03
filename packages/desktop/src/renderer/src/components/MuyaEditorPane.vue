@@ -113,9 +113,21 @@
       <pre class="code-preview-box"><code>{{ store.markdown }}</code></pre>
     </div>
 
+    <!-- Markdown Source Code Mode (Ctrl+/) -->
+    <div v-else-if="sourceMode" class="source-editor-wrap">
+      <textarea
+        ref="sourceTextareaEl"
+        v-model="sourceDraft"
+        class="source-editor-textarea"
+        spellcheck="false"
+        placeholder="Markdown 源码模式..."
+        @input="onSourceInput"
+      />
+    </div>
+
     <!-- Muya WYSIWYG Editorial Paper + Right Margin Comment Cards -->
     <div
-      v-show="store.activeDocRelPath && isMarkdownFile"
+      v-show="store.activeDocRelPath && isMarkdownFile && !sourceMode"
       ref="scrollEl"
       class="muya-scroll"
       :class="{
@@ -125,6 +137,7 @@
       @mouseup="handleSelectionMouseUp"
       @mousedown="handleEditorMouseDown"
       @click="activeMarginThreadId = null"
+      @scroll.passive="onEditorScroll"
       @wheel.passive="onUserScroll"
       @touchstart.passive="onUserScroll"
     >
@@ -561,6 +574,28 @@
         <span>全部接受</span>
       </button>
     </div>
+
+    <!-- Subtle Editorial Bottom Status Bar (Word Count, Reading Time, Source Mode) -->
+    <footer v-if="store.activeDocRelPath && isMarkdownFile" class="editor-status-bar">
+      <div class="esb-left">
+        <button
+          class="esb-btn"
+          :class="{ active: sourceMode }"
+          title="切换源码模式 (Ctrl+/)"
+          @click="toggleSourceMode"
+        >
+          <Code :size="13" :stroke-width="1.9" />
+          <span>{{ sourceMode ? '源码模式' : '所见即所得' }}</span>
+        </button>
+      </div>
+      <div class="esb-right">
+        <span class="esb-stat">{{ docStats.words }} 词</span>
+        <span class="esb-sep">·</span>
+        <span class="esb-stat">{{ docStats.lines }} 行</span>
+        <span class="esb-sep">·</span>
+        <span class="esb-stat">约 {{ docStats.readMin }} 分钟</span>
+      </div>
+    </footer>
   </main>
 </template>
 
@@ -643,6 +678,72 @@ const findBar = reactive({
 })
 
 const menuOpen = ref(false)
+const sourceMode = ref(false)
+const sourceDraft = ref('')
+const sourceTextareaEl = ref<HTMLTextAreaElement | null>(null)
+
+function normalizeEol(text: string): string {
+  return (text || '').replace(/\r\n?/g, '\n')
+}
+
+const docStats = computed(() => {
+  const md = sourceMode.value ? sourceDraft.value : store.markdown || ''
+  const trimmed = md.trim()
+  if (!trimmed) return { words: 0, lines: 1, readMin: 1 }
+  // Count CJK characters individually + Latin/numeric words
+  const cjk = (trimmed.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) || []).length
+  const nonCjk = trimmed
+    .replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, ' ')
+    .replace(/[#>*`~\-|[\]()]/g, ' ')
+    .trim()
+  const latinWords = nonCjk ? nonCjk.split(/\s+/).filter(Boolean).length : 0
+  const words = cjk + latinWords
+  const lines = md.split('\n').length
+  const readMin = Math.max(1, Math.ceil(words / 350))
+  return { words, lines, readMin }
+})
+
+function toggleSourceMode() {
+  if (!store.activeDocRelPath || !isMarkdownFile.value) return
+  if (!sourceMode.value) {
+    sourceDraft.value = muyaInstance ? muyaInstance.getMarkdown() : normalizeEol(store.markdown)
+    sourceMode.value = true
+    nextTick(() => {
+      sourceTextareaEl.value?.focus()
+    })
+  } else {
+    const nextMd = normalizeEol(sourceDraft.value)
+    sourceMode.value = false
+    setMuyaMarkdownQuietly(nextMd, false)
+    const targetRoot = store.activeWorkspace?.rootPath
+    const targetRel = store.activeDocRelPath
+    if (targetRoot && targetRel) {
+      void store.onEditorMarkdownChanged(nextMd, false, {
+        rootPath: targetRoot,
+        docRelPath: targetRel
+      })
+      pendingSave = { rootPath: targetRoot, docRelPath: targetRel, markdown: nextMd }
+      void flushPendingSave()
+    }
+  }
+}
+
+function onSourceInput() {
+  const targetRoot = store.activeWorkspace?.rootPath
+  const targetRel = store.activeDocRelPath
+  if (!targetRoot || !targetRel) return
+  const md = normalizeEol(sourceDraft.value)
+  void store.onEditorMarkdownChanged(md, false, {
+    rootPath: targetRoot,
+    docRelPath: targetRel
+  })
+  pendingSave = { rootPath: targetRoot, docRelPath: targetRel, markdown: md }
+  saveHint.value = '保存中...'
+  if (saveDebounceTimer) clearTimeout(saveDebounceTimer)
+  saveDebounceTimer = setTimeout(() => {
+    void flushPendingSave()
+  }, 300)
+}
 const saveHint = ref('')
 let saveDebounceTimer: ReturnType<typeof setTimeout> | null = null
 let saveHintTimer: ReturnType<typeof setTimeout> | null = null
@@ -1434,10 +1535,14 @@ function mountMuya(initialMd: string) {
 
   ensureMuyaPlugins()
   muyaInstance = new Muya(target, {
-    markdown: initialMd || '',
+    markdown: normalizeEol(initialMd),
     locale: zhCN,
     frontMatter: true,
+    footnote: true,
+    githubAlerts: true,
+    texMathDollars: true,
     texMathGfm: true,
+    wrapCodeBlocks: true,
     autoPairBracket: true,
     autoPairMarkdownSyntax: true,
     autoPairQuote: true
@@ -1485,9 +1590,38 @@ function mountMuya(initialMd: string) {
   })
 }
 
+let scrollSpyRaf = 0
+function updateActiveTocFromScroll() {
+  if (!scrollEl.value || !hostWrapEl.value || !store.toc.length) return
+  const containerTop = scrollEl.value.getBoundingClientRect().top
+  const headings = hostWrapEl.value.querySelectorAll('h1, h2, h3, h4, h5, h6')
+  if (!headings.length) return
+  let activeIdx = 0
+  for (let i = 0; i < headings.length; i++) {
+    const rect = headings[i].getBoundingClientRect()
+    if (rect.top - containerTop <= 110) {
+      activeIdx = i
+    } else {
+      break
+    }
+  }
+  if (store.activeTocIndex !== activeIdx) {
+    store.activeTocIndex = activeIdx
+  }
+}
+
+function onEditorScroll() {
+  if (scrollSpyRaf) return
+  scrollSpyRaf = requestAnimationFrame(() => {
+    scrollSpyRaf = 0
+    updateActiveTocFromScroll()
+  })
+}
+
 function refreshToc() {
   if (!muyaInstance) {
     store.toc = []
+    store.activeTocIndex = 0
     return
   }
   const raw = muyaInstance.getTOC()
@@ -1496,23 +1630,28 @@ function refreshToc() {
     content: item.content,
     slug: item.slug
   }))
+  nextTick(() => updateActiveTocFromScroll())
 }
 
 function setMuyaMarkdownQuietly(md: string, preserveUndo = false) {
+  const normalized = normalizeEol(md)
+  if (sourceMode.value) {
+    sourceDraft.value = normalized
+  }
   if (!muyaInstance) {
-    mountMuya(md)
+    mountMuya(normalized)
     return
   }
   suppressMuyaChange = true
   try {
     if (preserveUndo) {
       try {
-        muyaInstance.replaceContent(md)
+        muyaInstance.replaceContent(normalized)
       } catch {
-        muyaInstance.setContent(md)
+        muyaInstance.setContent(normalized)
       }
     } else {
-      muyaInstance.setContent(md)
+      muyaInstance.setContent(normalized)
     }
   } finally {
     suppressMuyaChange = false
@@ -2986,6 +3125,13 @@ const onGlobalKeydown = (e: KeyboardEvent) => {
       return
     }
   }
+  if (mod && !e.altKey && !e.shiftKey && (key === '/' || e.code === 'Slash')) {
+    if (!hasOpenModal && store.activeDocRelPath && isMarkdownFile.value) {
+      e.preventDefault()
+      toggleSourceMode()
+      return
+    }
+  }
   if (key === 'escape' && findBar.open) {
     e.preventDefault()
     closeFindBar()
@@ -3342,10 +3488,76 @@ onUnmounted(() => {
 .muya-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 36px 76px 100px 48px;
+  padding: 24px clamp(14px, 3vw, 44px) 48px clamp(12px, 2.5vw, 36px);
   position: relative;
   cursor: text;
   transition: padding-right 0.2s ease;
+}
+.source-editor-wrap {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  padding: 20px clamp(14px, 3vw, 44px) 24px;
+}
+.source-editor-textarea {
+  flex: 1;
+  width: 100%;
+  max-width: var(--editor-max-width, 860px);
+  margin: 0 auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-sidebar);
+  color: var(--ink-body);
+  padding: 18px 22px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Microsoft YaHei', monospace;
+  font-size: 13.5px;
+  line-height: 1.75;
+  resize: none;
+  outline: none;
+}
+.source-editor-textarea:focus {
+  border-color: var(--border-soft);
+}
+.editor-status-bar {
+  height: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  user-select: none;
+}
+.esb-left,
+.esb-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.esb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+.esb-btn:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+.esb-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
+}
+.esb-sep {
+  opacity: 0.45;
 }
 .editor-empty-placeholder {
   position: absolute;

@@ -292,8 +292,10 @@
             v-for="(h, i) in store.toc"
             :key="`${i}-${h.slug}`"
             class="toc-item"
+            :class="{ active: i === store.activeTocIndex }"
+            :data-toc-idx="i"
             :style="{ paddingLeft: `${(h.lvl - 1) * 10 + 10}px` }"
-            @click="store.requestScrollToHeading(h.content, i)"
+            @click="store.activeTocIndex = i; store.requestScrollToHeading(h.content, i)"
           >
             {{ h.content }}
           </button>
@@ -433,7 +435,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
   Check,
   ChevronDown,
@@ -463,6 +465,16 @@ defineEmits<{
 }>()
 
 const store = useAppStore()
+
+watch(
+  () => store.activeTocIndex,
+  (idx) => {
+    nextTick(() => {
+      const el = document.querySelector(`.toc-item[data-toc-idx="${idx}"]`) as HTMLElement | null
+      el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
+  }
+)
 const showSearch = ref(false)
 const query = ref('')
 const searchInputEl = ref<HTMLInputElement | null>(null)
@@ -1185,6 +1197,12 @@ onUnmounted(() => {
 .toc-item:hover {
   background: var(--bg-hover);
   color: var(--ink-primary);
+}
+.toc-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: inset 2.5px 0 0 var(--accent);
 }
 .empty-muted {
   font-size: 12px;

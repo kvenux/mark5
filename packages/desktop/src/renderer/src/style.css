@@ -25,7 +25,7 @@
   --shadow-card: 0 2px 10px rgba(31, 28, 24, 0.06);
   --shadow-pop: 0 10px 30px rgba(31, 28, 24, 0.13), 0 1px 3px rgba(31, 28, 24, 0.07);
   --editor-font-size: 15px;
-  --editor-max-width: 720px;
+  --editor-max-width: 860px;
 
   /* Muya WYSIWYG theme tokens */
   --theme-color: #c96442;
@@ -276,9 +276,9 @@ button.btn-primary:hover {
 
 /* Muya WYSIWYG Editorial Typography */
 .muya-host {
-  max-width: var(--editor-max-width, 720px);
+  max-width: var(--editor-max-width, 860px);
   margin: 0 auto;
-  min-height: 560px;
+  min-height: 0;
   position: relative;
 }
 
@@ -289,12 +289,175 @@ button.btn-primary:hover {
 }
 
 .muya-host .mu-editor {
-  padding: 8px 12px 140px;
+  padding: 4px 0 40px;
   outline: none;
   font-size: var(--editor-font-size, 15px);
-  line-height: 1.82;
+  line-height: 1.78;
   color: var(--editor-color);
   caret-color: var(--accent);
+}
+
+/* Eliminate triple-stacked horizontal/bottom padding from Muya's default .mu-container */
+.muya-host .mu-container {
+  max-width: 100%;
+  min-height: 0;
+  padding: 0 8px 36px 28px;
+}
+
+/* Prevent H1-H6 gutter badge / fold toggle overlap & clipping */
+.muya-host .mu-container :is(h1, h2, h3, h4, h5, h6) > .mu-fold-toggle {
+  left: -18px;
+}
+.muya-host .mu-container :is(h1, h2, h3, h4, h5, h6) > .mu-copy-header-link {
+  left: -68px;
+}
+.mu-front-button,
+.mu-front-button svg {
+  overflow: visible !important;
+}
+
+/* Refined Table Typography (clear header contrast, breathable cells) */
+.muya-host .mu-editor table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 14px 0 18px;
+  font-size: 0.94em;
+  line-height: 1.55;
+}
+.muya-host .mu-editor table th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+.muya-host .mu-editor table th,
+.muya-host .mu-editor table td {
+  padding: 7px 11px;
+  border: 1px solid var(--table-border-color);
+  word-break: break-word;
+}
+
+/* Refined Task List Checkbox proportions (balanced with 15px editorial body) */
+.muya-host .mu-editor li.mu-task-list-item > input[type='checkbox']::before,
+.muya-host .mu-editor li.mu-task-list-item > span.mu-task-list-checkbox::before {
+  top: -1px;
+  left: -1px;
+  width: 15px;
+  height: 15px;
+  border-width: 1.6px;
+}
+.muya-host .mu-editor li.mu-task-list-item > input::after,
+.muya-host .mu-editor li.mu-task-list-item > span.mu-task-list-checkbox::after {
+  top: 2px;
+  left: 3px;
+  width: 7px;
+  height: 3.5px;
+  border-width: 1.8px;
+}
+
+/* Clean Frontmatter card spacing & hide raw --- fences */
+.muya-host .mu-editor .mu-frontmatter {
+  border-radius: 8px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+}
+.muya-host .mu-editor pre.mu-active.mu-frontmatter::before,
+.muya-host .mu-editor pre.mu-active.mu-frontmatter::after {
+  display: none !important;
+}
+
+/* Hide noisy 'fenced' watermark & raw ``` fences on active code blocks (Typora-clean) */
+.muya-host .mu-editor .mu-fenced-code.mu-active .mu-code::after {
+  content: none !important;
+  display: none !important;
+}
+.muya-host .mu-editor pre.mu-active.mu-fenced-code::before,
+.muya-host .mu-editor pre.mu-active.mu-fenced-code::after {
+  display: none !important;
+}
+.muya-host .mu-editor .mu-code-block.mu-active .mu-language-input,
+.muya-host .mu-editor .mu-code-block.mu-fenced-code.mu-active .mu-language-input {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  left: auto !important;
+  min-width: 0 !important;
+  width: auto !important;
+  margin: 0;
+  padding: 1px 8px;
+  border-radius: 5px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  text-align: right;
+  z-index: 2;
+}
+
+/* Refined Code Blocks (clean rounded card, soft wrap, subtle language label) */
+.muya-host .mu-editor .mu-code-block {
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 12px 0 16px;
+  border: 1px solid var(--border-hairline);
+}
+.muya-host .mu-editor .mu-code-block .mu-language-input {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.muya-host .mu-editor pre.mu-fenced-code:not(.mu-active) .mu-fence-marker {
+  opacity: 0;
+}
+
+/* Mermaid CJK anti-clipping & centered layout */
+.muya-host .mu-diagram-preview {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+.muya-host .mu-diagram-preview svg foreignObject {
+  overflow: visible;
+}
+.muya-host .mu-diagram-preview svg .nodeLabel {
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+/* KaTeX Math Polish (crisp sizing & vertical alignment for inline + display math) */
+.muya-host .mu-math-preview .katex-display {
+  margin: 0.4em 0;
+  padding: 0.6em 0;
+}
+.muya-host .katex {
+  font-size: 1.08em;
+}
+
+/* Tactile <kbd> keycaps & warm editorial <mark> highlight */
+.muya-host .mu-editor kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  line-height: 1.4;
+  color: var(--ink-primary);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-soft);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  box-shadow: inset 0 -1px 0 var(--border-hairline);
+  vertical-align: baseline;
+}
+.muya-host .mu-editor mark {
+  background: var(--highlight-comment);
+  color: var(--ink-primary);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+/* Refined Local Image presentation (subtle radius & breathing room) */
+.muya-host .mu-editor img {
+  border-radius: 6px;
 }
 
 .muya-host .mu-editor p,
@@ -313,7 +476,9 @@ button.btn-primary:hover {
   letter-spacing: -0.02em;
   line-height: 1.32;
   color: var(--h1-color);
-  margin: 0 0 12px;
+  margin: 0 0 14px;
+  padding-bottom: 0.28em;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .muya-host .mu-editor h2 {
@@ -321,7 +486,9 @@ button.btn-primary:hover {
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--h2-color);
-  margin: 26px 0 10px;
+  margin: 26px 0 12px;
+  padding-bottom: 0.24em;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .muya-host .mu-editor h3 {

@@ -74,8 +74,11 @@ export class MarkdownToState {
             fancyLists = false,
         } = this._options;
 
+        // Normalize Windows CRLF (\r\n) and legacy CR (\r) line endings before lexing.
+        const normalizedMarkdown = markdown.replace(/\r\n?/g, '\n');
+
         // Synthetic block-end markers make this stream wider than the lexer output.
-        const tokens: TBlockToken[] = lexBlock(markdown, {
+        const tokens: TBlockToken[] = lexBlock(normalizedMarkdown, {
             footnote,
             texMathDollars,
             frontMatter,

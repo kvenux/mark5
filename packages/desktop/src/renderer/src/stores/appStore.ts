@@ -19,7 +19,7 @@ import { DEFAULT_PERSONAL_WRITING_PROMPT } from '@shared/writingPrompts'
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'warm',
   editorFontSize: 15,
-  editorMaxWidth: 720,
+  editorMaxWidth: 860,
   defaultEngine: 'agy',
   models: { agy: '', claude: '', codex: '' },
   cliPaths: { agy: '', claude: '', codex: '' },
@@ -35,7 +35,7 @@ function loadSavedSettings(): AppSettings {
     return {
       theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : 'warm',
       editorFontSize: Number(parsed.editorFontSize) || 15,
-      editorMaxWidth: Number(parsed.editorMaxWidth) || 720,
+      editorMaxWidth: Number(parsed.editorMaxWidth) || 860,
       defaultEngine:
         parsed.defaultEngine === 'claude' || parsed.defaultEngine === 'codex'
           ? parsed.defaultEngine
@@ -164,6 +164,7 @@ export const useAppStore = defineStore('app', () => {
   const markdown = ref<string>('')
   const externalDocSeq = ref(0)
   const toc = ref<Array<{ lvl: number; content: string; slug: string }>>([])
+  const activeTocIndex = ref(0)
   const scrollHeadingRequest = ref<{ text: string; index: number; seq: number }>({
     text: '',
     index: -1,
@@ -1218,6 +1219,7 @@ export const useAppStore = defineStore('app', () => {
     markdown,
     externalDocSeq,
     toc,
+    activeTocIndex,
     scrollHeadingRequest,
     requestScrollToHeading,
     quotedSnippets,

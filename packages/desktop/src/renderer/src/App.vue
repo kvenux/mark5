@@ -119,9 +119,9 @@ function openSettings(tab: 'appearance' | 'backend' | 'writing') {
   showSettings.value = true
 }
 
-const savedSidebarWidth = Number(localStorage.getItem('mc_sidebar_width') || 244)
+const savedSidebarWidth = Number(localStorage.getItem('mc_sidebar_width') || 224)
 const sidebarWidth = ref(
-  Number.isFinite(savedSidebarWidth) ? Math.min(460, Math.max(200, savedSidebarWidth)) : 244
+  Number.isFinite(savedSidebarWidth) ? Math.min(460, Math.max(190, savedSidebarWidth)) : 224
 )
 const isDraggingSidebar = ref(false)
 
