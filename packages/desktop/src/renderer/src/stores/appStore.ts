@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultEngine: 'agy',
   models: { agy: '', claude: '', codex: '' },
   cliPaths: { agy: '', claude: '', codex: '' },
+  proxyUrl: '',
   enablePersonalWritingPrompt: true,
   personalWritingPrompt: DEFAULT_PERSONAL_WRITING_PROMPT
 }
@@ -42,6 +43,7 @@ function loadSavedSettings(): AppSettings {
           : 'agy',
       models: { ...DEFAULT_SETTINGS.models, ...(parsed.models || {}) },
       cliPaths: { ...DEFAULT_SETTINGS.cliPaths, ...(parsed.cliPaths || {}) },
+      proxyUrl: typeof parsed.proxyUrl === 'string' ? parsed.proxyUrl : '',
       enablePersonalWritingPrompt:
         typeof parsed.enablePersonalWritingPrompt === 'boolean'
           ? parsed.enablePersonalWritingPrompt
@@ -112,7 +114,8 @@ export const useAppStore = defineStore('app', () => {
     modelsLoading.value[engine] = true
     try {
       const cliPath = settings.value.cliPaths[engine] || undefined
-      const list = await window.mark5.listEngineModels(engine, cliPath)
+      const proxyUrl = settings.value.proxyUrl.trim() || undefined
+      const list = await window.mark5.listEngineModels(engine, cliPath, proxyUrl)
       if (list.length > 0 || force) {
         engineModels.value[engine] = list
         modelsFetched.add(engine)
@@ -717,6 +720,7 @@ export const useAppStore = defineStore('app', () => {
       const eng = sess.engine || 'agy'
       const activeModel = sess.model || settings.value.models[eng] || undefined
       const activeCliPath = settings.value.cliPaths[eng] || undefined
+      const activeProxyUrl = settings.value.proxyUrl.trim() || undefined
       const personalWritingPrompt = settings.value.enablePersonalWritingPrompt
         ? settings.value.personalWritingPrompt.trim() || undefined
         : undefined
@@ -726,6 +730,7 @@ export const useAppStore = defineStore('app', () => {
         prompt: agentPrompt,
         model: activeModel,
         cliPath: activeCliPath,
+        proxyUrl: activeProxyUrl,
         personalWritingPrompt,
         docRelPath: activeDocRelPath.value ?? sess.docRelPath,
         currentMarkdown: markdown.value
@@ -833,6 +838,7 @@ export const useAppStore = defineStore('app', () => {
         prompt: text,
         model: sess.model || settings.value.models[eng] || undefined,
         cliPath: settings.value.cliPaths[eng] || undefined,
+        proxyUrl: settings.value.proxyUrl.trim() || undefined,
         personalWritingPrompt,
         docRelPath: activeDocRelPath.value,
         currentMarkdown: markdown.value,
@@ -901,6 +907,7 @@ export const useAppStore = defineStore('app', () => {
         prompt: text,
         model: sess.model || settings.value.models[eng] || undefined,
         cliPath: settings.value.cliPaths[eng] || undefined,
+        proxyUrl: settings.value.proxyUrl.trim() || undefined,
         personalWritingPrompt,
         docRelPath: activeDocRelPath.value,
         currentMarkdown: markdown.value,

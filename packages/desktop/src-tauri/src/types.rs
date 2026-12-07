@@ -160,6 +160,8 @@ pub struct SendAgentTurnPayload {
     #[serde(default)]
     pub cli_path: Option<String>,
     #[serde(default)]
+    pub proxy_url: Option<String>,
+    #[serde(default)]
     pub personal_writing_prompt: Option<String>,
     #[serde(default)]
     pub doc_rel_path: Option<String>,

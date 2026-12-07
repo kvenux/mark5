@@ -8,6 +8,7 @@ export interface AppSettings {
   defaultEngine: AgentEngine
   models: Record<AgentEngine, string>
   cliPaths: Record<AgentEngine, string>
+  proxyUrl: string
   enablePersonalWritingPrompt: boolean
   personalWritingPrompt: string
 }
@@ -225,6 +226,7 @@ export interface Mark5API {
     prompt: string
     model?: string
     cliPath?: string
+    proxyUrl?: string
     personalWritingPrompt?: string
     docRelPath?: string
     currentMarkdown?: string
@@ -258,7 +260,7 @@ export interface Mark5API {
     claudePath?: string
     codexPath?: string
   }) => Promise<CliStatusItem[]>
-  listEngineModels?: (engine: AgentEngine, cliPath?: string) => Promise<ModelOption[]>
+  listEngineModels?: (engine: AgentEngine, cliPath?: string, proxyUrl?: string) => Promise<ModelOption[]>
 
   // Subscriptions from main -> renderer
   onAgentEvent(cb: (ev: AgentStreamEvent) => void): () => void

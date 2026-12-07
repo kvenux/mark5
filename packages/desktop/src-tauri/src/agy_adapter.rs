@@ -662,6 +662,7 @@ fn spawn_agy(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
+    apply_proxy_env(&mut cmd, req.proxy_url.as_deref());
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
@@ -716,6 +717,7 @@ fn spawn_claude(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
+    apply_proxy_env(&mut cmd, req.proxy_url.as_deref());
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
@@ -784,6 +786,7 @@ async fn spawn_codex(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .stdin(Stdio::piped());
+    apply_proxy_env(&mut cmd, req.proxy_url.as_deref());
 
     let mut child = cmd
         .spawn()
@@ -827,6 +830,46 @@ pub fn resolve_codex_bin() -> String {
         }
     }
     "codex".to_string()
+}
+
+fn merge_no_proxy(existing: Option<&str>) -> String {
+    let mut entries: Vec<String> = existing
+        .unwrap_or("")
+        .split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .collect();
+    for required in ["127.0.0.1", "localhost", "::1"] {
+        if !entries
+            .iter()
+            .any(|item| item.eq_ignore_ascii_case(required))
+        {
+            entries.push(required.to_string());
+        }
+    }
+    entries.join(",")
+}
+
+pub fn apply_proxy_env(cmd: &mut Command, proxy_url: Option<&str>) {
+    let Some(proxy) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    cmd.env("HTTP_PROXY", proxy).env("HTTPS_PROXY", proxy);
+    #[cfg(not(target_os = "windows"))]
+    cmd.env("http_proxy", proxy).env("https_proxy", proxy);
+    if proxy.to_ascii_lowercase().starts_with("socks") {
+        cmd.env("ALL_PROXY", proxy);
+        #[cfg(not(target_os = "windows"))]
+        cmd.env("all_proxy", proxy);
+    }
+    let existing_no_proxy = std::env::var("NO_PROXY")
+        .ok()
+        .or_else(|| std::env::var("no_proxy").ok());
+    let no_proxy = merge_no_proxy(existing_no_proxy.as_deref());
+    cmd.env("NO_PROXY", &no_proxy);
+    #[cfg(not(target_os = "windows"))]
+    cmd.env("no_proxy", &no_proxy);
 }
 
 fn make_status_event(session_id: &str, text: &str) -> AgentStreamEvent {
@@ -1028,4 +1071,23 @@ fn build_prompt(req: &SendAgentTurnPayload, mcp_name: &str) -> String {
         parts.push(format!("用户指令：{}", req.prompt));
     }
     parts.join("\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::merge_no_proxy;
+
+    #[test]
+    fn merge_no_proxy_defaults_to_loopback_hosts() {
+        assert_eq!(merge_no_proxy(None), "127.0.0.1,localhost,::1");
+        assert_eq!(merge_no_proxy(Some("   ")), "127.0.0.1,localhost,::1");
+    }
+
+    #[test]
+    fn merge_no_proxy_preserves_existing_without_duplicates() {
+        assert_eq!(
+            merge_no_proxy(Some("internal.corp, LOCALHOST , 10.0.0.0/8")),
+            "internal.corp,LOCALHOST,10.0.0.0/8,127.0.0.1,::1"
+        );
+    }
 }

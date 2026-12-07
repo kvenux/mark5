@@ -84,10 +84,11 @@ export function installTauriMark5Bridge(): void {
         claudePath: paths?.claudePath || null,
         codexPath: paths?.codexPath || null
       }),
-    listEngineModels: (engine, cliPath) =>
+    listEngineModels: (engine, cliPath, proxyUrl) =>
       invoke<ModelOption[]>('list_engine_models', {
         engine,
-        cliPath: cliPath || null
+        cliPath: cliPath || null,
+        proxyUrl: proxyUrl || null
       }),
 
     onAgentEvent: (cb) => {

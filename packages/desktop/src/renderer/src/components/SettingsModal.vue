@@ -121,6 +121,19 @@
               </div>
             </div>
 
+            <div class="s-group">
+              <div class="s-label">网络代理（可选）</div>
+              <input
+                class="s-input"
+                :value="store.settings.proxyUrl"
+                placeholder="留空则继承系统环境变量，例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
+                @input="onProxyInput"
+              />
+              <div class="s-sub-label" style="margin-top: 0">
+                对 AGY、Claude Code、Codex 统一生效，会自动注入 HTTP_PROXY / HTTPS_PROXY 并保留本地 NO_PROXY
+              </div>
+            </div>
+
             <div v-for="eng in engines" :key="eng.id" class="s-group engine-card">
               <div class="s-label">{{ eng.label }} 模型参数（--model）</div>
               <input
@@ -293,6 +306,12 @@ function onModelInput(eng: AgentEngine, e: Event) {
 function onPathInput(eng: AgentEngine, e: Event) {
   store.updateSettings({
     cliPaths: { ...store.settings.cliPaths, [eng]: (e.target as HTMLInputElement).value }
+  })
+}
+
+function onProxyInput(e: Event) {
+  store.updateSettings({
+    proxyUrl: (e.target as HTMLInputElement).value
   })
 }
 

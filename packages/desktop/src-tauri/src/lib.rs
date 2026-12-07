@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWin
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
-use crate::agy_adapter::{resolve_claude_bin, resolve_codex_bin, AgyAdapter};
+use crate::agy_adapter::{apply_proxy_env, resolve_claude_bin, resolve_codex_bin, AgyAdapter};
 use crate::mcp_server::{resolve_agy_bin, DocMcpServer};
 use crate::types::{
     CliStatusItem, CommentThread, CreateSessionPayload, ExportDocPayload, ExportDocResult,
@@ -560,6 +560,7 @@ fn user_home_dir() -> Option<std::path::PathBuf> {
 async fn list_engine_models(
     engine: String,
     cli_path: Option<String>,
+    proxy_url: Option<String>,
 ) -> Result<Vec<ModelOption>, String> {
     let eng = engine.trim().to_lowercase();
     match eng.as_str() {
@@ -569,6 +570,7 @@ async fn list_engine_models(
                 .unwrap_or_else(resolve_agy_bin);
             let mut cmd = tokio::process::Command::new(&bin);
             cmd.arg("models");
+            apply_proxy_env(&mut cmd, proxy_url.as_deref());
             #[cfg(target_os = "windows")]
             cmd.creation_flags(0x08000000);
             let mut out = Vec::new();
