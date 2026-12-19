@@ -3,6 +3,7 @@
     <div
       v-if="entry.isDir"
       class="tree-row dir-row"
+      :title="entry.relPath"
       :style="{ paddingLeft: `${depth * 14 + 8}px` }"
       @click="toggle"
       @contextmenu.prevent.stop="$emit('open-menu', entry, $event)"
@@ -36,6 +37,7 @@
       v-else
       class="tree-row file-row"
       :class="{ active: entry.relPath === activePath }"
+      :title="entry.relPath"
       :style="{ paddingLeft: `${depth * 14 + 22}px` }"
       @click="$emit('select', entry.relPath)"
       @contextmenu.prevent.stop="$emit('open-menu', entry, $event)"

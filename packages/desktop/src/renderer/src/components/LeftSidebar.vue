@@ -13,7 +13,7 @@
       </div>
     </div>
 
-    <!-- 3-Mode Switcher: IDE File Tree | MD Docs + TOC | AI Sessions -->
+    <!-- 3-Mode Switcher: IDE File Tree | Document Outline | AI Sessions -->
     <div class="mode-switch-wrap">
       <div class="mode-switch" role="tablist">
         <button
@@ -27,12 +27,12 @@
         </button>
         <button
           class="mode-tab"
-          :class="{ active: mode === 'docs' }"
+          :class="{ active: mode === 'outline' }"
           role="tab"
-          :aria-selected="mode === 'docs'"
-          @click="$emit('update:mode', 'docs')"
+          :aria-selected="mode === 'outline'"
+          @click="$emit('update:mode', 'outline')"
         >
-          文档
+          大纲
         </button>
         <button
           class="mode-tab"
@@ -50,12 +50,12 @@
 
     <!-- Primary Nav Actions -->
     <nav class="primary-nav">
-      <button v-if="mode !== 'collab'" class="nav-row" @click="createNewDoc">
+      <button v-if="mode === 'files'" class="nav-row" @click="createNewDoc">
         <Plus :size="15" :stroke-width="1.85" />
         <span>新建文档</span>
       </button>
 
-      <button v-else class="nav-row" @click="$emit('new-session')">
+      <button v-else-if="mode === 'collab'" class="nav-row" @click="$emit('new-session')">
         <Plus :size="15" :stroke-width="1.85" />
         <span>新建会话</span>
       </button>
@@ -70,7 +70,7 @@
           ref="searchInputEl"
           v-model="query"
           class="search-input"
-          :placeholder="mode === 'collab' ? '搜索会话...' : mode === 'files' ? '搜索全部文件...' : '搜索 Markdown 文档...'"
+          :placeholder="mode === 'collab' ? '搜索会话...' : mode === 'files' ? '搜索全部文件...' : '搜索大纲标题...'"
         />
       </div>
     </nav>
@@ -247,59 +247,33 @@
       </template>
 
       <template v-else>
-        <div class="section-caption">最近修改</div>
-        <div
-          v-for="f in filteredMdFiles"
-          :key="f.relPath"
-          class="doc-list-item"
-          :class="{ active: f.relPath === store.activeDocRelPath }"
-          :title="f.relPath"
-          @click="store.openDocument(f.relPath)"
-          @contextmenu.prevent.stop="openFileMenu(f, $event)"
-        >
-          <FileText :size="14" :stroke-width="1.75" class="doc-list-icon" />
-          <input
-            v-if="renamingFilePath === f.relPath"
-            v-model="fileRenameDraft"
-            class="rename-input"
-            @click.stop
-            @keydown.enter.stop="commitFileRename"
-            @keydown.esc.stop="cancelFileRename"
-            @blur="commitFileRename"
-          />
-          <div v-else class="doc-list-body">
-            <div class="doc-list-top">
-              <span class="item-title">{{ docDisplayName(f) }}</span>
-              <span v-if="f.updatedAt" class="doc-item-time">{{ formatTime(f.updatedAt) }}</span>
-              <button
-                class="doc-more-dots"
-                title="更多操作"
-                @click.stop="openFileMenu(f, $event)"
-              >
-                ···
-              </button>
-            </div>
-            <div v-if="docParentDir(f.relPath)" class="doc-list-dir">
-              {{ docParentDir(f.relPath) }}
-            </div>
-          </div>
-        </div>
-        <div v-if="!filteredMdFiles.length" class="empty-muted">当前目录暂无 Markdown 文档</div>
-
-        <template v-if="store.toc.length">
-          <div class="section-caption" style="margin-top: 14px">大纲</div>
+        <div class="section-caption">文档大纲</div>
+        <template v-if="filteredToc.length">
           <button
-            v-for="(h, i) in store.toc"
-            :key="`${i}-${h.slug}`"
+            v-for="h in filteredToc"
+            :key="`${h.idx}-${h.slug}`"
             class="toc-item"
-            :class="{ active: i === store.activeTocIndex }"
-            :data-toc-idx="i"
-            :style="{ paddingLeft: `${(h.lvl - 1) * 10 + 10}px` }"
-            @click="store.activeTocIndex = i; store.requestScrollToHeading(h.content, i)"
+            :class="{
+              active: h.idx === store.activeTocIndex,
+              'toc-top': h.lvl === minTocLevel
+            }"
+            :data-toc-idx="h.idx"
+            :title="h.content"
+            :style="{ paddingLeft: `${(h.lvl - minTocLevel) * 12 + 10}px` }"
+            @click="store.activeTocIndex = h.idx; store.requestScrollToHeading(h.content, h.idx)"
           >
             {{ h.content }}
           </button>
         </template>
+        <div v-else-if="!store.activeDocRelPath" class="empty-muted">
+          请先打开一个 Markdown 文档
+        </div>
+        <div v-else-if="!store.toc.length" class="empty-muted">
+          当前文档暂无标题大纲
+        </div>
+        <div v-else class="empty-muted">
+          未找到匹配的标题
+        </div>
       </template>
     </div>
 
@@ -452,13 +426,13 @@ import type { FileEntry } from '@shared/types'
 import { useAppStore } from '@/stores/appStore'
 import FileTreeNode from './FileTreeNode.vue'
 
-defineProps<{
-  mode: 'files' | 'docs' | 'collab'
+const props = defineProps<{
+  mode: 'files' | 'outline' | 'collab'
   width?: number
 }>()
 
 defineEmits<{
-  (e: 'update:mode', mode: 'files' | 'docs' | 'collab'): void
+  (e: 'update:mode', mode: 'files' | 'outline' | 'collab'): void
   (e: 'collapse'): void
   (e: 'new-session'): void
   (e: 'open-settings'): void
@@ -466,13 +440,24 @@ defineEmits<{
 
 const store = useAppStore()
 
+function scrollActiveTocIntoView(idx: number) {
+  nextTick(() => {
+    const el = document.querySelector(`.toc-item[data-toc-idx="${idx}"]`) as HTMLElement | null
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  })
+}
+
 watch(
   () => store.activeTocIndex,
   (idx) => {
-    nextTick(() => {
-      const el = document.querySelector(`.toc-item[data-toc-idx="${idx}"]`) as HTMLElement | null
-      el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    })
+    if (props.mode === 'outline') scrollActiveTocIntoView(idx)
+  }
+)
+
+watch(
+  () => props.mode,
+  (nextMode) => {
+    if (nextMode === 'outline') scrollActiveTocIntoView(store.activeTocIndex)
   }
 )
 const showSearch = ref(false)
@@ -534,36 +519,16 @@ const filteredAllFileTree = computed(() =>
   filterTree(store.allFiles, query.value.trim().toLowerCase())
 )
 
-const flatMdFiles = computed(() => {
-  const out: FileEntry[] = []
-  const walk = (list: FileEntry[]) => {
-    for (const item of list) {
-      if (item.isDir && item.children) walk(item.children)
-      else if (!item.isDir) out.push(item)
-    }
-  }
-  walk(store.files)
-  out.sort((a, b) => {
-    const diff = (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
-    if (diff !== 0) return diff
-    return a.relPath.localeCompare(b.relPath)
-  })
-  return out
+const minTocLevel = computed(() => {
+  if (!store.toc.length) return 1
+  return store.toc.reduce((min, h) => Math.min(min, h.lvl), store.toc[0].lvl)
 })
 
-function docDisplayName(f: FileEntry): string {
-  const base = f.name || f.relPath.split('/').pop() || f.relPath
-  return base.replace(/\.(md|markdown)$/i, '') || base
-}
-
-function docParentDir(relPath: string): string {
-  const idx = relPath.lastIndexOf('/')
-  return idx > 0 ? relPath.slice(0, idx) : ''
-}
-
-const filteredMdFiles = computed(() => {
+const filteredToc = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return flatMdFiles.value.filter((f) => !q || f.relPath.toLowerCase().includes(q))
+  return store.toc
+    .map((h, idx) => ({ ...h, idx }))
+    .filter((h) => !q || h.content.toLowerCase().includes(q))
 })
 
 const filteredSessions = computed(() => {
@@ -668,8 +633,7 @@ async function onFileStartRename(entry: FileEntry) {
   renamingFilePath.value = entry.relPath
   fileRenameDraft.value = entry.name
   await nextTick()
-  const inp = (document.querySelector('.tree-rename-input') ||
-    document.querySelector('.doc-list-item .rename-input')) as HTMLInputElement | null
+  const inp = document.querySelector('.tree-rename-input') as HTMLInputElement | null
   if (inp) {
     inp.focus()
     const dot = !entry.isDir ? entry.name.lastIndexOf('.') : -1
@@ -1105,94 +1069,23 @@ onUnmounted(() => {
   background: var(--border-hairline);
   margin: 5px 8px;
 }
-.doc-list-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 6px 6px 10px;
-  border-radius: 7px;
-  font-size: 13px;
-  color: var(--ink-body);
-  cursor: pointer;
-  margin-bottom: 2px;
-}
-.doc-list-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.doc-list-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.doc-list-dir {
-  font-size: 11px;
-  color: var(--ink-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.3;
-}
-.doc-item-time {
-  font-size: 11px;
-  color: var(--ink-faint);
-  flex-shrink: 0;
-}
-.doc-more-dots {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 20px;
-  padding: 0;
-  border-radius: 5px;
-  font-size: 12px;
-  color: var(--ink-muted);
-  background: var(--bg-active);
-  flex-shrink: 0;
-}
-.doc-list-item:hover .doc-more-dots {
-  display: inline-flex;
-}
-.doc-list-item:hover .doc-item-time {
-  display: none;
-}
-.doc-more-dots:hover {
-  color: var(--ink-primary);
-}
-.doc-list-item:hover {
-  background: var(--bg-hover);
-  color: var(--ink-primary);
-}
-.doc-list-item.active {
-  background: var(--bg-active);
-  color: var(--ink-primary);
-  font-weight: 500;
-}
-.doc-list-icon {
-  flex-shrink: 0;
-  color: var(--ink-muted);
-  margin-top: 2px;
-}
-.doc-list-item.active .doc-list-icon {
-  color: var(--ink-primary);
-}
 .toc-item {
   display: block;
   width: 100%;
   text-align: left;
   font-size: 12.5px;
   color: var(--ink-muted);
-  padding: 4px 10px;
+  padding: 5px 10px;
   border-radius: 6px;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin-bottom: 1px;
+}
+.toc-item.toc-top {
+  color: var(--ink-body);
+  font-weight: 500;
 }
 .toc-item:hover {
   background: var(--bg-hover);

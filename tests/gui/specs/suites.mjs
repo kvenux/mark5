@@ -16,11 +16,21 @@ export const GUI_SUITES = [
       await evalJs('document.body.click();')
       await sleep(200)
 
-      // 2. Files mode -> expand src -> preview config.ts
-      await evalJs(
-        "Array.from(document.querySelectorAll('.mode-tab')).find(b => b.textContent.trim()==='文件')?.click();"
+      // 1b. Verify 3 sidebar tabs are 文件 / 大纲 / 对话 and default active tab is 文件
+      const tabState = await evalJs(`
+        const tabs = Array.from(document.querySelectorAll('.mode-tab'));
+        return {
+          labels: tabs.map(b => b.textContent.trim()),
+          active: tabs.find(b => b.classList.contains('active'))?.textContent.trim()
+        };
+      `)
+      assert(
+        JSON.stringify(tabState.labels) === JSON.stringify(['文件', '大纲', '对话']) &&
+          tabState.active === '文件',
+        `Sidebar 3 tabs verified (${JSON.stringify(tabState)})`
       )
-      await sleep(300)
+
+      // 2. Files mode -> expand src -> preview config.ts
       await evalJs(
         "Array.from(document.querySelectorAll('.tree-row')).find(el => el.querySelector('.tree-name')?.textContent.trim()==='src')?.click();"
       )
@@ -34,19 +44,73 @@ export const GUI_SUITES = [
       )
       assert(hasTsCode, 'Non-markdown file config.ts preview rendered')
 
-      // 3. Docs mode -> TOC jump to heading with inline code
+      // 3. Outline mode -> verify empty state on non-MD, then switch to rust-async.md, verify pure outline + search + TOC jump
       await evalJs(
-        "Array.from(document.querySelectorAll('.mode-tab')).find(b => b.textContent.trim()==='文档')?.click();"
+        "Array.from(document.querySelectorAll('.mode-tab')).find(b => b.textContent.trim()==='大纲')?.click();"
       )
       await sleep(250)
+      const nonMdOutline = await evalJs(`
+        return {
+          hasDocList: Boolean(document.querySelector('.doc-list-item')),
+          hasNewDocBtn: Array.from(document.querySelectorAll('.primary-nav .nav-row')).some(b => b.textContent.includes('新建文档')),
+          emptyText: document.querySelector('.sidebar-scroll .empty-muted')?.textContent.trim() || ''
+        };
+      `)
+      assert(
+        !nonMdOutline.hasDocList &&
+          !nonMdOutline.hasNewDocBtn &&
+          nonMdOutline.emptyText.includes('暂无标题大纲'),
+        `Outline mode clean on non-MD file (${JSON.stringify(nonMdOutline)})`
+      )
+
       await evalJs(
         "Array.from(document.querySelectorAll('.tab-pill')).find(t => t.textContent.includes('rust-async'))?.click();"
       )
+      await sleep(350)
+      const tocBeforeFilter = await evalJs(
+        "return Array.from(document.querySelectorAll('.toc-item')).map(el => el.textContent.trim());"
+      )
+      assert(
+        tocBeforeFilter.length >= 3 && tocBeforeFilter.some((t) => t.includes('tokio::spawn')),
+        `Outline headings rendered (${tocBeforeFilter.length} items)`
+      )
+
+      // Search inside Outline mode
+      await evalJs(
+        "Array.from(document.querySelectorAll('.primary-nav .nav-row')).find(b => b.textContent.includes('搜索'))?.click();"
+      )
+      await sleep(200)
+      await evalJs(`
+        const inp = document.querySelector('.search-input');
+        inp.value = '压测';
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      `)
+      await sleep(250)
+      const filteredToc = await evalJs(
+        "return Array.from(document.querySelectorAll('.toc-item')).map(el => el.textContent.trim());"
+      )
+      assert(
+        filteredToc.length === 1 && filteredToc[0].includes('压测数据对比'),
+        `Outline search filter works (${JSON.stringify(filteredToc)})`
+      )
+      await evalJs("document.querySelector('.toc-item')?.click();")
       await sleep(300)
+      // Close search -> all headings restored
+      await evalJs(
+        "Array.from(document.querySelectorAll('.primary-nav .nav-row')).find(b => b.textContent.includes('搜索'))?.click();"
+      )
+      await sleep(250)
       await evalJs(
         "Array.from(document.querySelectorAll('.toc-item')).find(el => el.textContent.includes('tokio::spawn'))?.click();"
       )
       await sleep(400)
+      const activeTocText = await evalJs(
+        "return document.querySelector('.toc-item.active')?.textContent.trim() || '';"
+      )
+      assert(
+        activeTocText.includes('tokio::spawn'),
+        `Active TOC item updated on click (${activeTocText})`
+      )
 
       // 4. Sidebar collapse & expand
       await evalJs('document.querySelector(\'button[title="收起侧栏"]\')?.click();')
@@ -606,11 +670,11 @@ export const GUI_SUITES = [
       // 1b. Whitespace-only document shows placeholder even after blur + blank-canvas click focuses editor
       fs.writeFileSync(path.join(ctx.wsDir, 'blank-space.md'), '   \n', 'utf8')
       await evalJs(
-        "Array.from(document.querySelectorAll('.mode-tab')).find(b => b.textContent.trim()==='文件')?.click();"
+        "Array.from(document.querySelectorAll('.mode-tab')).find(b => b.textContent.trim()==='大纲')?.click();"
       )
       await sleep(250)
       await evalJs(
-        "Array.from(document.querySelectorAll('.mode-tab')).find(b => b.textContent.trim()==='文档')?.click();"
+        "Array.from(document.querySelectorAll('.mode-tab')).find(b => b.textContent.trim()==='文件')?.click();"
       )
       await sleep(300)
       await evalJs(

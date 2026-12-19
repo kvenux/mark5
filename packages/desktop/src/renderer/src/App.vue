@@ -10,7 +10,7 @@
     />
 
     <template v-else>
-      <!-- Left Sidebar (Docs Directory/TOC in 'docs' mode, Session Manager in 'collab' mode) -->
+      <!-- Left Sidebar (Workspace File Tree in 'files' mode, Document Outline in 'outline' mode, Session Manager in 'collab' mode) -->
       <LeftSidebar
         v-if="showSidebar"
         :mode="mode"
@@ -50,7 +50,7 @@
         @mousedown="startResize"
       />
 
-      <!-- Right Muya WYSIWYG Document Pane (always visible in 'files'/'docs' mode, toggleable in 'collab' mode) -->
+      <!-- Right Muya WYSIWYG Document Pane (always visible in 'files'/'outline' mode, toggleable in 'collab' mode) -->
       <MuyaEditorPane
         v-show="mode !== 'collab' || showDoc"
         :sidebar-visible="showSidebar"
@@ -107,7 +107,7 @@ import SettingsModal from '@/components/SettingsModal.vue'
 import WelcomeView from '@/components/WelcomeView.vue'
 
 const store = useAppStore()
-const mode = ref<'files' | 'docs' | 'collab'>('docs')
+const mode = ref<'files' | 'outline' | 'collab'>('files')
 const showSidebar = ref(true)
 const showDoc = ref(true)
 const showHistory = ref(false)
@@ -169,9 +169,12 @@ function startResize(e: MouseEvent) {
   window.addEventListener('mouseup', onUp)
 }
 
-function switchMode(next: 'files' | 'docs' | 'collab') {
+function switchMode(next: 'files' | 'outline' | 'collab') {
   mode.value = next
   showDoc.value = true
+  if (next === 'files') {
+    void store.refreshFiles()
+  }
   if (next === 'collab' && window.innerWidth < 1120) {
     // Auto-collapse sidebar on narrow screens so chat + doc + comments stay readable
     showSidebar.value = false
