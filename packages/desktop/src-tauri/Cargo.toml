@@ -1,6 +1,6 @@
 [package]
 name = "mark5"
-version = "0.2.3"
+version = "0.2.4"
 description = "Mark 5 — Ultra-lightweight AI-Native Markdown Editor"
 authors = ["Mark 5"]
 edition = "2021"
